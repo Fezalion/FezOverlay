@@ -41,10 +41,10 @@ const CLONES = {
   eatsPerClone: 3,
   max: 10,
   scale: 0.35,
-  taper: 0.03,
-  minTaperScale: 0.6,
+  taper: 0.05,
+  minTaperScale: 0.8,
   spacing: 16,
-  anchorGap: 1.3,
+  anchorGap: 1.5,
   followRate: 6,
   followFalloff: 0.35,
   minFollowRate: 2.5,
@@ -72,6 +72,34 @@ const SPEECH_LINES = [
 const TAU = Math.PI * 2;
 const SPIN_EASE_PORTION = 0.4;
 const SPIN_FULL_PORTION = 1 - SPIN_EASE_PORTION;
+
+const MAX_BUBBLE_WIDTH = 320;
+
+function randomBetween(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function rollStareScale() {
+  return Math.random() < MOVEMENT.stareScaleChance
+    ? MOVEMENT.stareScaleMin +
+        Math.random() * (MOVEMENT.stareScaleMax - MOVEMENT.stareScaleMin)
+    : 1;
+}
+
+function getBubblePlacement(fishX, fishY) {
+  const x = clamp(
+    fishX,
+    MAX_BUBBLE_WIDTH / 2 + 10,
+    window.innerWidth - MAX_BUBBLE_WIDTH / 2 - 10,
+  );
+  const y = clamp(fishY - 65, 80, window.innerHeight - 10);
+  const tail = clamp(50 + ((fishX - x) / MAX_BUBBLE_WIDTH) * 100, 15, 85);
+  return { x, y, tail };
+}
 
 function beginSpin(state, now) {
   const duration =
@@ -160,12 +188,16 @@ export default function FihOverlay() {
 
   // Speech bubble states & refs
   const [activeSpeech, setActiveSpeech] = useState(null);
-  const [fishPos, setFishPos] = useState({ x: 0, y: 0 });
+  const fishPosRef = useRef({ x: 0, y: 0 });
+  const speechElRef = useRef(null);
+  const speechTailRef = useRef(null);
+  const speechTimeoutRef = useRef(null);
+  const gulpTimeoutRef = useRef(null);
+  const lastStepTimeRef = useRef(0);
   const recentSpeechIndices = useRef([]);
   const recentChatUsers = useRef([]);
 
   const [isDebug, setIsDebug] = useState(false);
-  const [activeSubs, setActiveSubs] = useState([]);
 
   const { settings } = useMetadata();
   const client = useTwitchClient(settings.twitchName);
@@ -175,14 +207,6 @@ export default function FihOverlay() {
     x: Math.random() * window.innerWidth,
     y: Math.random() * window.innerHeight,
   });
-
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-
-  const rollStareScale = () =>
-    Math.random() < MOVEMENT.stareScaleChance
-      ? MOVEMENT.stareScaleMin +
-        Math.random() * (MOVEMENT.stareScaleMax - MOVEMENT.stareScaleMin)
-      : 1;
 
   const randomPoint = useCallback(() => {
     const p = MOVEMENT.boundaryPadding;
@@ -283,6 +307,12 @@ export default function FihOverlay() {
       const fx = visualFxRef.current;
       const chasing = subBodies.current.size > 0;
       const pos = fish.translation();
+
+      if (state.mode !== "teleport" && state.teleportPhase) {
+        state.teleportPhase = null;
+        fx.teleportAlpha = 1;
+        fx.teleportScale = 1;
+      }
 
       if (!chasing && state.mode === "teleport") {
         if (state.teleportPhase === "charge") {
@@ -508,25 +538,10 @@ export default function FihOverlay() {
       if (!isAlive.current || !world || !fish) return;
 
       try {
-        const fishTranslation = fish.translation();
-        setFishPos({ x: fishTranslation.x, y: fishTranslation.y });
-
-        const positions = Array.from(subBodies.current.values()).map((body) => {
-          const pos = body.translation();
-          return {
-            id: body.handle,
-            username: body.subscriberName,
-            x: pos.x,
-            y: pos.y,
-            color: body.color,
-          };
-        });
-        setActiveSubs(positions);
-
         const now = performance.now();
-        const last = handlePhysicsStep.lastTime || now;
+        const last = lastStepTimeRef.current || now;
         const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-        handlePhysicsStep.lastTime = now;
+        lastStepTimeRef.current = now;
 
         updateMovement(fish, now, dt);
 
@@ -557,7 +572,8 @@ export default function FihOverlay() {
               spawnClone();
             }
             gulpScaleRef.current = 1.25;
-            setTimeout(() => {
+            clearTimeout(gulpTimeoutRef.current);
+            gulpTimeoutRef.current = setTimeout(() => {
               gulpScaleRef.current = 1;
             }, 220);
           } catch (e) {
@@ -635,68 +651,37 @@ export default function FihOverlay() {
     return { targetUser, userColor };
   };
 
-  const triggerSpeechEvent = useCallback(async () => {
+  const triggerSpeechEvent = useCallback(() => {
     const fish = fishRef.current;
+    const state = movementRef.current;
     if (!fish || !isAlive.current) return;
+    
+    if (state.mode === "teleport") return;
 
-    let parts = [];
-    let targetUser = "";
-    let userColor = "#ffcc00";
-    let fullTextLength = 0;
-
-    let isJoke = Math.random() < 0.5;
-
-    if (isJoke) {
-      try {
-        const response = await fetch(
-          "https://v2.jokeapi.dev/joke/Programming,Miscellaneous,Pun,Spooky,Christmas?blacklistFlags=racist&type=single"
-        );
-        const data = await response.json();
-        const jokeText =
-          data.joke || "Why did the fish cross the road? To get away from chat!";
-
-        const { targetUser: u, userColor: c } = getRandomUserAndColor();
-        targetUser = u;
-        userColor = c;
-
-        const formattedJoke = `Hey @{user}, ${jokeText}`;
-        parts = formattedJoke.split("@{user}");
-        fullTextLength = formattedJoke.replace("{user}", targetUser).length;
-      } catch (err) {
-        isJoke = false;
+    let availableIndices = [];
+    for (let i = 0; i < SPEECH_LINES.length; i++) {
+      if (!recentSpeechIndices.current.includes(i)) {
+        availableIndices.push(i);
       }
     }
-
-    if (!isJoke) {
-      let availableIndices = [];
-      for (let i = 0; i < SPEECH_LINES.length; i++) {
-        if (!recentSpeechIndices.current.includes(i)) {
-          availableIndices.push(i);
-        }
-      }
-      if (availableIndices.length === 0) {
-        recentSpeechIndices.current = [];
-        availableIndices = SPEECH_LINES.map((_, i) => i);
-      }
-      const chosenIndex =
-        availableIndices[Math.floor(Math.random() * availableIndices.length)];
-      recentSpeechIndices.current.push(chosenIndex);
-      if (recentSpeechIndices.current.length > 5) {
-        recentSpeechIndices.current.shift();
-      }
-
-      const { targetUser: u, userColor: c } = getRandomUserAndColor();
-      targetUser = u;
-      userColor = c;
-
-      const template = SPEECH_LINES[chosenIndex];
-      parts = template.split("@{user}");
-      fullTextLength = template.replace("{user}", targetUser).length;
+    if (availableIndices.length === 0) {
+      recentSpeechIndices.current = [];
+      availableIndices = SPEECH_LINES.map((_, i) => i);
     }
+    const chosenIndex =
+      availableIndices[Math.floor(Math.random() * availableIndices.length)];
+    recentSpeechIndices.current.push(chosenIndex);
+    if (recentSpeechIndices.current.length > 5) {
+      recentSpeechIndices.current.shift();
+    }
+
+    const { targetUser, userColor } = getRandomUserAndColor();
+    const template = SPEECH_LINES[chosenIndex];
+    const parts = template.split("@{user}");
+    const fullTextLength = template.replace("{user}", targetUser).length;
 
     const durationMs = clamp(fullTextLength * 150, 5000, 15000);
 
-    const state = movementRef.current;
     const now = performance.now();
     state.mode = "stare";
     state.actionStartedAt = now;
@@ -711,8 +696,10 @@ export default function FihOverlay() {
       textLength: fullTextLength,
     });
 
-    setTimeout(() => {
+    clearTimeout(speechTimeoutRef.current);
+    speechTimeoutRef.current = setTimeout(() => {
       setActiveSpeech(null);
+      speechTimeoutRef.current = null;
     }, durationMs);
   }, []);
 
@@ -730,6 +717,13 @@ export default function FihOverlay() {
     scheduleNext();
     return () => clearTimeout(speechTimer);
   }, [triggerSpeechEvent]);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(speechTimeoutRef.current);
+      clearTimeout(gulpTimeoutRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -781,10 +775,6 @@ export default function FihOverlay() {
     spawnClone,
     triggerSpeechEvent,
   ]);
-
-  function randomBetween(min, max) {
-    return Math.floor(Math.random() * (max - min + 1)) + min;
-  }
 
   const nextSpawnTime = useRef(
     Date.now() + randomBetween(1000 * 10, 1000 * 120),
@@ -845,6 +835,7 @@ export default function FihOverlay() {
     if (!RAPIER || !engineRef.current) return;
 
     const world = engineRef.current;
+    isAlive.current = true;
     const padding = 0.2;
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(
@@ -1129,6 +1120,17 @@ export default function FihOverlay() {
         const w = baseW * visualScale;
         const h = baseH * visualScale;
         const fishPos = currentFish.translation();
+        fishPosRef.current = { x: fishPos.x, y: fishPos.y };
+
+        const bubbleEl = speechElRef.current;
+        if (bubbleEl) {
+          const place = getBubblePlacement(fishPos.x, fishPos.y);
+          bubbleEl.style.left = `${place.x}px`;
+          bubbleEl.style.top = `${place.y}px`;
+          if (speechTailRef.current) {
+            speechTailRef.current.style.left = `${place.tail}%`;
+          }
+        }
         const movementState = movementRef.current;
         const visualFx = visualFxRef.current;
 
@@ -1182,6 +1184,28 @@ export default function FihOverlay() {
           radius * 2,
           radius * 2,
         );
+
+        const label = body.subscriberName || "";
+        const color = body.color ?? "#fff";
+        fishCtx.font = "bold 14px monospace";
+        fishCtx.textAlign = "center";
+        fishCtx.textBaseline = "middle";
+        const boxW = fishCtx.measureText(label).width + 16;
+        const boxH = 23;
+        const boxX = pos.x - boxW / 2;
+        const boxY = pos.y - 50;
+
+        fishCtx.beginPath();
+        if (fishCtx.roundRect) fishCtx.roundRect(boxX, boxY, boxW, boxH, 4);
+        else fishCtx.rect(boxX, boxY, boxW, boxH);
+        fishCtx.fillStyle = "rgba(0,0,0,0.6)";
+        fishCtx.fill();
+        fishCtx.lineWidth = 1;
+        fishCtx.strokeStyle = color;
+        fishCtx.stroke();
+        fishCtx.fillStyle = color;
+        fishCtx.fillText(label, pos.x, boxY + boxH / 2 + 1);
+
         fishCtx.restore();
       });
 
@@ -1193,16 +1217,19 @@ export default function FihOverlay() {
       isAlive.current = false;
       cancelAnimationFrame(animFrame);
       window.removeEventListener("resize", handleResize);
+      try {
+        world.removeRigidBody(fish);
+      } catch (e) {
+        // world may already have been disposed by the physics hook
+      }
+      if (fishRef.current === fish) fishRef.current = null;
     };
   }, [engineRef]);
 
-  const maxBubbleWidth = 320;
-  const safeX = clamp(
-    fishPos.x,
-    maxBubbleWidth / 2 + 10,
-    window.innerWidth - maxBubbleWidth / 2 - 10,
+  const initialPlacement = getBubblePlacement(
+    fishPosRef.current.x,
+    fishPosRef.current.y,
   );
-  const safeY = clamp(fishPos.y - 65, 80, window.innerHeight - 10);
 
   return (
     <div
@@ -1231,10 +1258,11 @@ export default function FihOverlay() {
       {/* Dynamic Following & Wrapped Speech Bubble Element */}
       {activeSpeech && (
         <div
+          ref={speechElRef}
           style={{
             position: "absolute",
-            left: safeX,
-            top: safeY,
+            left: initialPlacement.x,
+            top: initialPlacement.y,
             transform: "translate(-50%, -100%)",
             backgroundColor: "rgba(255, 255, 255, 0.95)",
             color: "#111",
@@ -1243,7 +1271,7 @@ export default function FihOverlay() {
             fontSize: "14px",
             fontWeight: "bold",
             pointerEvents: "none",
-            maxWidth: `${maxBubbleWidth}px`,
+            maxWidth: `${MAX_BUBBLE_WIDTH}px`,
             width: "max-content",
             whiteSpace: "normal",
             wordBreak: "break-word",
@@ -1261,15 +1289,11 @@ export default function FihOverlay() {
 
           {/* Speech bubble tail pointer pointing towards fish */}
           <div
+            ref={speechTailRef}
             style={{
-              content: '""',
               position: "absolute",
               bottom: "-7px",
-              left: `${clamp(
-                50 + ((fishPos.x - safeX) / maxBubbleWidth) * 100,
-                15,
-                85,
-              )}%`,
+              left: `${initialPlacement.tail}%`,
               transform: "translateX(-50%)",
               width: 0,
               height: 0,
@@ -1280,30 +1304,6 @@ export default function FihOverlay() {
           />
         </div>
       )}
-
-      {activeSubs.map((sub) => (
-        <div
-          key={sub.id}
-          style={{
-            position: "absolute",
-            left: sub.x,
-            top: sub.y - 50,
-            transform: "translateX(-50%)",
-            color: sub.color ?? "#fff",
-            backgroundColor: "rgba(0,0,0,0.6)",
-            padding: "2px 8px",
-            borderRadius: "4px",
-            fontSize: "14px",
-            fontWeight: "bold",
-            pointerEvents: "none",
-            whiteSpace: "nowrap",
-            border: `1px solid ${sub.color ?? "#fff"}`,
-            fontFamily: "monospace",
-          }}
-        >
-          {sub.username}
-        </div>
-      ))}
     </div>
   );
 }
