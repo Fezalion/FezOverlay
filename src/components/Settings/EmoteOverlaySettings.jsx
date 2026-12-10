@@ -131,6 +131,10 @@ export default function EmoteOverlaySettings({ settings, updateSetting }) {
               emoteScale: 1.0,
               emoteDelay: 150,
               emoteStaticMode: false,
+              emoteFountainMode: false,
+              fountainMinHeight: 70,
+              fountainMaxHeight: 90,
+              fountainGravity: 1500,
               enableBTTV: true,
               enableFFZ: true,
               includeTwitchChannelEmotes: true,
@@ -153,6 +157,7 @@ export default function EmoteOverlaySettings({ settings, updateSetting }) {
         {/* Toggles */}
         {[
           ["Make emotes static", "emoteStaticMode"],
+          ["Fountain mode (launch from bottom)", "emoteFountainMode"],
           ["Enable BTTV channel emotes", "enableBTTV"],
           ["Enable FFZ channel emotes", "enableFFZ"],
           ["Enable twitch channel emotes", "includeTwitchChannelEmotes"],
@@ -222,6 +227,53 @@ export default function EmoteOverlaySettings({ settings, updateSetting }) {
             updateSetting("emoteDelay", parseFloat(e.target.value))
           }
         />
+
+        {settings.emoteFountainMode && (
+          <>
+            <InputField
+              type="range"
+              label="Fountain Min Height (%)"
+              min={10}
+              max={100}
+              step={1}
+              value={settings.fountainMinHeight}
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                updateSetting("fountainMinHeight", v);
+                // keep min ≤ max
+                if (v > settings.fountainMaxHeight)
+                  updateSetting("fountainMaxHeight", v);
+              }}
+            />
+
+            <InputField
+              type="range"
+              label="Fountain Max Height (%)"
+              min={10}
+              max={100}
+              step={1}
+              value={settings.fountainMaxHeight}
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                updateSetting("fountainMaxHeight", v);
+                if (v < settings.fountainMinHeight)
+                  updateSetting("fountainMinHeight", v);
+              }}
+            />
+
+            <InputField
+              type="range"
+              label="Fountain Gravity (px/s²)"
+              min={300}
+              max={5000}
+              step={50}
+              value={settings.fountainGravity}
+              onChange={(e) =>
+                updateSetting("fountainGravity", parseFloat(e.target.value))
+              }
+            />
+          </>
+        )}
       </div>
 
       {/* Global Controls */}

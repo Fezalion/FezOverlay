@@ -104,159 +104,98 @@ pub fn get_env(&self, key: &str) -> String {
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
+#[allow(non_snake_case)]
 pub struct AppSettings {
-    #[serde(default, alias = "bg_color")]
+    #[serde(alias = "bg_color")]
     pub bgColor: String,
-    #[serde(default)]
     pub scale_size: f64,
-    #[serde(default)]
     pub font_family: String,
-    #[serde(default)]
     pub font_color: String,
-    #[serde(default)]
     pub text_stroke: bool,
-    #[serde(default)]
     pub text_stroke_size: f64,
-    #[serde(default)]
     pub text_stroke_color: String,
-    #[serde(default)]
     pub player_alignment: String,
-    #[serde(default)]
     pub scroll_speed: u32,
-    #[serde(default)]
     pub hide_on_nothing: bool,
-    #[serde(default)]
     pub sub_effects: bool,
-    #[serde(default)]
     pub raid_effect: bool,
-    #[serde(default)]
     pub sub_effect_types: Vec<String>,
-    #[serde(default)]
     pub sub_only_mode: bool,
-    #[serde(default)]
     pub emote_static_mode: bool,
-    #[serde(default)]
+    pub emote_fountain_mode: bool,
+    pub fountain_min_height: f64,
+    pub fountain_max_height: f64,
+    pub fountain_gravity: f64,
+    #[serde(rename = "enableBTTV", alias = "enableBttv")]
     pub enable_bttv: bool,
-    #[serde(default)]
+    #[serde(rename = "enableFFZ", alias = "enableFfz")]
     pub enable_ffz: bool,
-    #[serde(default)]
     pub include_twitch_channel_emotes: bool,
-    #[serde(default)]
     pub twitch_name: String,
-    #[serde(default)]
     pub lastfm_name: String,
-    #[serde(default)]
     pub emote_set_id: String,
-    #[serde(default)]
     pub emote_lifetime: u64,
-    #[serde(default)]
     pub emote_scale: f64,
-    #[serde(default)]
     pub emote_delay: u64,
-    #[serde(default)]
     pub chat_location_coords: serde_json::Value,
-    #[serde(default)]
     pub chat_background_color: String,
-    #[serde(default)]
     pub chat_font_color: String,
-    #[serde(default)]
     pub max_chat_messages: u32,
-    #[serde(default)]
     pub chat_fade_duration: u64,
-    #[serde(default)]
     pub chat_fade_transition: u64,
-    #[serde(default)]
     pub chat_alignment: String,
-    #[serde(default)]
     pub chat_edit_mode: bool,
-    #[serde(default)]
     pub chat_width: u32,
-    #[serde(default)]
     pub chat_height: u32,
-    #[serde(default)]
     pub chat_font_size: u32,
-    #[serde(default)]
     pub chat_font_bold: bool,
-    #[serde(default)]
     pub chat_effect_rainbow_text: bool,
-    #[serde(default)]
     pub chat_effect_rainbow_text_chance: u32,
-    #[serde(default)]
     pub chat_effect_jumping_text: bool,
-    #[serde(default)]
     pub chat_effect_jumping_text_chance: u32,
-    #[serde(default)]
     pub chat_effect_scatter_text: bool,
-    #[serde(default)]
     pub chat_effect_scatter_text_chance: u32,
-    #[serde(default)]
     pub yap_meter_threshold: f64,
-    #[serde(default)]
     pub yap_meter_silence_threshold: u32,
-    #[serde(default)]
     pub yap_meter_max_yap: u32,
-    #[serde(default)]
     pub yap_meter_length: u32,
-    #[serde(default)]
     pub yap_meter_blabbering_emote: String,
-    #[serde(default)]
     pub yap_meter_yapping_emote: String,
-    #[serde(default)]
     pub sub_effect_hue_shift_chance: u32,
-    #[serde(default)]
     pub sub_effect_black_hole_chance: u32,
-    #[serde(default)]
     pub sub_effect_black_hole_duration: u32,
-    #[serde(default)]
     pub sub_effect_black_hole_strength: u32,
-    #[serde(default)]
     pub sub_effect_reverse_gravity_chance: u32,
-    #[serde(default)]
     pub sub_effect_reverse_gravity_strength: u32,
-    #[serde(default)]
     pub sub_effect_reverse_gravity_duration: u32,
-    #[serde(default)]
     pub sub_effect_gravity_event_chance: u32,
-    #[serde(default)]
     pub sub_effect_gravity_event_duration: u32,
-    #[serde(default)]
-    pub sub_effect_gravity_event_strength: u32,
-    #[serde(default)]
+    pub sub_effect_gravity_event_strength: f64,
     pub battle_event_chance: u32,
-    #[serde(default)]
     pub battle_event_participants: u32,
-    #[serde(default)]
     pub battle_event_hp: u32,
-    #[serde(default)]
     pub battle_event_damage: u32,
-    #[serde(default)]
     pub battle_event_duration: u32,
-    #[serde(default)]
+    #[serde(rename = "battleEventDPSTracker", alias = "battleEventDpsTracker")]
     pub battle_event_dps_tracker: bool,
-    #[serde(default)]
+    #[serde(rename = "battleEventDPSTrackerLive", alias = "battleEventDpsTrackerLive")]
     pub battle_event_dps_tracker_live: bool,
-    #[serde(default)]
+    #[serde(rename = "battleEventDPSTrackerLiveFloatLeft", alias = "battleEventDpsTrackerLiveFloatLeft")]
     pub battle_event_dps_tracker_live_float_left: bool,
-    #[serde(default)]
+    #[serde(rename = "battleEventDPSTrackerFloatLeft", alias = "battleEventDpsTrackerFloatLeft")]
     pub battle_event_dps_tracker_float_left: bool,
-    #[serde(default)]
     pub battle_event_leaderboard_float_left: bool,
-    #[serde(default)]
     pub battle_event_accept_plebs: bool,
-    #[serde(default)]
     pub battle_event_show_skill_history: bool,
-    #[serde(default)]
     pub max_song_length: u32,
-    #[serde(default)]
     pub redeem_feed: String,
-    #[serde(default)]
     pub redeem_song_request: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        serde_json::from_str("{}").unwrap_or_else(|_| Self {
+        Self {
             bgColor: "linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0,0,0,1) 100%)".into(),
             scale_size: 2.0,
             font_family: "Arial, sans-serif".into(),
@@ -272,6 +211,10 @@ impl Default for AppSettings {
             sub_effect_types: vec![],
             sub_only_mode: false,
             emote_static_mode: false,
+            emote_fountain_mode: false,
+            fountain_min_height: 70.0,
+            fountain_max_height: 90.0,
+            fountain_gravity: 1500.0,
             enable_bttv: true,
             enable_ffz: true,
             include_twitch_channel_emotes: true,
@@ -314,7 +257,7 @@ impl Default for AppSettings {
             sub_effect_reverse_gravity_duration: 15,
             sub_effect_gravity_event_chance: 5,
             sub_effect_gravity_event_duration: 15,
-            sub_effect_gravity_event_strength: 1,
+            sub_effect_gravity_event_strength: 1.0,
             battle_event_chance: 5,
             battle_event_participants: 8,
             battle_event_hp: 300,
@@ -330,7 +273,7 @@ impl Default for AppSettings {
             max_song_length: 0,
             redeem_feed: String::new(),
             redeem_song_request: String::new(),
-        })
+        }
     }
 }
 

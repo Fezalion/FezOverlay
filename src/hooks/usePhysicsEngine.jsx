@@ -26,8 +26,34 @@ import { useRef, useEffect, useCallback } from "react";
 // Rapier's default timestep is 1/60 s ≈ 16.67 ms.
 const STEP_MS = 1000 / 60;
 
-export function usePhysicsEngine(onStep) {
+const WALL_THICKNESS = 200;
+
+// Static cuboids enclosing [0,width] × [0,height]. Rapier cuboids use half-extents.
+function wallSpecs(width, height) {
+  const t = WALL_THICKNESS;
+  return {
+    left: { x: -t / 2, y: height / 2, hw: t / 2, hh: height / 2 },
+    right: { x: width + t / 2, y: height / 2, hw: t / 2, hh: height / 2 },
+    top: { x: width / 2, y: -t / 2, hw: width / 2, hh: t / 2 },
+    bottom: { x: width / 2, y: height + t / 2, hw: width / 2, hh: t / 2 },
+  };
+}
+
+function createWallBody(world, RAPIER, { x, y, hw, hh }) {
+  const body = world.createRigidBody(
+    RAPIER.RigidBodyDesc.fixed().setTranslation(x, y),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(hw, hh), body);
+  return body;
+}
+
+// options.floor: false removes the bottom wall (used by fountain mode).
+// It can be toggled at runtime without recreating the world.
+export function usePhysicsEngine(onStep, { floor = true } = {}) {
   const engineRef = useRef(null); // Rapier World
+  const wallsRef = useRef(null); // { left, right, top, bottom? }
+  const floorRef = useRef(floor);
+  floorRef.current = floor;
   const intervalId = useRef(null); // setInterval handle for physics steps
   // rAF handle for DOM sync loop (separate from the step loop)
   const domRafId = useRef(null);
@@ -47,69 +73,27 @@ export function usePhysicsEngine(onStep) {
     engineRef.current = world;
 
     // ── Boundary walls ─────────────────────────────────────────────────────
-    const wallThickness = 200;
-
-    // Returns four static cuboid colliders that enclose [0,width] × [0,height].
-    // Rapier cuboid half-extents: (hw, hh).
     function createWalls(width, height) {
-      const descs = [
-        // Left wall
-        {
-          x: -wallThickness / 2,
-          y: height / 2,
-          hw: wallThickness / 2,
-          hh: height / 2,
-        },
-        // Right wall
-        {
-          x: width + wallThickness / 2,
-          y: height / 2,
-          hw: wallThickness / 2,
-          hh: height / 2,
-        },
-        // Top wall
-        {
-          x: width / 2,
-          y: -wallThickness / 2,
-          hw: width / 2,
-          hh: wallThickness / 2,
-        },
-        // Bottom wall
-        {
-          x: width / 2,
-          y: height + wallThickness / 2,
-          hw: width / 2,
-          hh: wallThickness / 2,
-        },
-      ];
-
-      return descs.map(({ x, y, hw, hh }) => {
-        const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(x, y);
-        const body = world.createRigidBody(bodyDesc);
-        const colliderDesc = RAPIER.ColliderDesc.cuboid(hw, hh);
-        world.createCollider(colliderDesc, body);
-        return body;
-      });
+      const walls = {};
+      for (const [name, spec] of Object.entries(wallSpecs(width, height))) {
+        if (name === "bottom" && !floorRef.current) continue;
+        walls[name] = createWallBody(world, RAPIER, spec);
+      }
+      return walls;
     }
 
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    let wallBodies = createWalls(width, height);
+    wallsRef.current = createWalls(window.innerWidth, window.innerHeight);
 
     // ── Resize handler ──────────────────────────────────────────────────────
     function handleResize() {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      // Remove old walls
-      wallBodies.forEach((b) => {
+      Object.values(wallsRef.current || {}).forEach((b) => {
         try {
           world.removeRigidBody(b);
         } catch {
           /* already removed */
         }
       });
-      // Add new walls
-      wallBodies = createWalls(width, height);
+      wallsRef.current = createWalls(window.innerWidth, window.innerHeight);
     }
     window.addEventListener("resize", handleResize);
 
@@ -142,8 +126,29 @@ export function usePhysicsEngine(onStep) {
         }
         engineRef.current = null;
       }
+      wallsRef.current = null;
     };
   }, [onStep]);
+
+  // ── Floor toggle ───────────────────────────────────────────────────────────
+  // Adds/removes the bottom wall in place when `floor` changes.
+  useEffect(() => {
+    const world = engineRef.current;
+    const walls = wallsRef.current;
+    if (!world || !walls) return;
+
+    if (!floor && walls.bottom) {
+      try {
+        world.removeRigidBody(walls.bottom);
+      } catch {
+        /* already removed */
+      }
+      delete walls.bottom;
+    } else if (floor && !walls.bottom) {
+      const spec = wallSpecs(window.innerWidth, window.innerHeight).bottom;
+      walls.bottom = createWallBody(world, window.RAPIER, spec);
+    }
+  }, [floor]);
 
   // ── DOM sync loop ──────────────────────────────────────────────────────────
   // Reads Rapier body positions each rAF and writes them to DOM elements.

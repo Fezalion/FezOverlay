@@ -358,8 +358,13 @@ async fn update_settings_handler(
                         current_obj.insert(key.clone(), value.clone());
                     }
                 }
-                if let Ok(merged) = serde_json::from_value(current_value) {
-                    settings = merged;
+                match serde_json::from_value(current_value) {
+                    Ok(merged) => settings = merged,
+                    Err(e) => {
+                        // Previously this failed silently and dropped the whole save
+                        log::error!("[Settings] Rejected update, bad value: {}", e);
+                        return Err(StatusCode::BAD_REQUEST);
+                    }
                 }
             }
         }

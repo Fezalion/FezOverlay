@@ -82,7 +82,10 @@ function EmoteOverlayCore({ settings, wsRef, refreshToken }) {
     enableFFZ: settings.enableFFZ,
     includeTwitchChannelEmotes: settings.includeTwitchChannelEmotes,
   });
-  const physics = usePhysicsEngine();
+  // Fountain mode has no floor so emotes can launch in from below and fall out
+  const physics = usePhysicsEngine(undefined, {
+    floor: !settings.emoteFountainMode,
+  });
 
   const globalEffects = useGlobalEffects(
     physics.engineRef,
